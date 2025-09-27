@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Upload, TrendingUp, DollarSign, Music } from "lucide-react";
 import IdentityVerification from "./IdentityVerification";
+import LiveMicrophone from "./LiveMicrophone";
 import AudioUploadZone from "./AudioUploadZone";
 import AttributeSelector from "./AttributeSelector";
 import TokenizationProgress from "./TokenizationProgress";
@@ -96,6 +97,14 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
             <div className="lg:col-span-2 space-y-6">
               {/* Identity Verification */}
               <IdentityVerification />
+              
+              {/* Live Microphone */}
+              <LiveMicrophone 
+                onRecordingComplete={(audioBlob) => {
+                  console.log('Audio recorded:', audioBlob.size + ' bytes');
+                  setIsTokenizing(true);
+                }}
+              />
               
               {/* Audio Upload */}
               <AudioUploadZone />
