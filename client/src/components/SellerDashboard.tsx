@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Upload, TrendingUp, DollarSign, Music, Mic, Lock } from "lucide-react";
 import IdentityVerification from "./IdentityVerification";
-import LiveMicrophone from "./LiveMicrophone";
+import SimpleMicrophone from "./SimpleMicrophone";
 import AudioUploadZone from "./AudioUploadZone";
 import AttributeSelector from "./AttributeSelector";
 import TokenizationProgress from "./TokenizationProgress";
@@ -191,7 +191,7 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-6">
               {/* Live Microphone - Always visible above upload section */}
-              <LiveMicrophone 
+              <SimpleMicrophone 
                 onRecordingComplete={handleAudioRecorded}
                 disabled={!isVerified}
               />
