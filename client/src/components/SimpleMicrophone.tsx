@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Mic, MicOff, Square, Volume2, Hash, AlertCircle } from "lucide-react";
+import { Mic, MicOff, Square, Volume2, Hash, AlertCircle, Languages } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { generateAudioHash, formatHashForDisplay } from "@/lib/audioUtils";
 
@@ -20,14 +20,78 @@ export default function SimpleMicrophone({ onRecordingComplete, className, disab
   const [visualData, setVisualData] = useState<number[]>(new Array(32).fill(0));
   const [recordedAudioHash, setRecordedAudioHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [currentCaption, setCurrentCaption] = useState<string>('');
+  const [finalCaption, setFinalCaption] = useState<string>('');
+  const [isCaptionSupported, setIsCaptionSupported] = useState(false);
+  const [captionError, setCaptionError] = useState<string | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<any>(null);
+  const shouldRecognizeRef = useRef<boolean>(false);
   const animationRef = useRef<number>();
   const timerRef = useRef<number | undefined>();
   const recordedChunksRef = useRef<Blob[]>([]);
+
+  // Initialize speech recognition
+  const initializeSpeechRecognition = useCallback(() => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    
+    if (!SpeechRecognition) {
+      setIsCaptionSupported(false);
+      return;
+    }
+
+    setIsCaptionSupported(true);
+    const recognition = new SpeechRecognition();
+    
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event: any) => {
+      let interimTranscript = '';
+      let finalTranscript = '';
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalTranscript += transcript + ' ';
+        } else {
+          interimTranscript += transcript;
+        }
+      }
+
+      setCurrentCaption(interimTranscript);
+      if (finalTranscript) {
+        setFinalCaption(prev => prev + finalTranscript);
+      }
+      setCaptionError(null); // Clear any previous caption errors
+    };
+
+    recognition.onerror = (event: any) => {
+      console.error('Speech recognition error:', event.error);
+      // Only show non-benign errors in caption section
+      if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        setCaptionError('Recognition error: ' + event.error);
+      }
+    };
+
+    recognition.onend = () => {
+      // Restart recognition if still should be recognizing
+      if (shouldRecognizeRef.current && recognitionRef.current) {
+        try {
+          recognitionRef.current.start();
+        } catch (e) {
+          console.log('Failed to restart recognition:', e);
+        }
+      }
+    };
+
+    recognitionRef.current = recognition;
+  }, []);
 
   // Initialize audio context and analyzer for visualization
   const initializeAudio = useCallback(async () => {
@@ -58,14 +122,27 @@ export default function SimpleMicrophone({ onRecordingComplete, className, disab
       const source = audioContext.createMediaStreamSource(stream);
       source.connect(analyser);
 
+      // Initialize speech recognition
+      initializeSpeechRecognition();
+
       setIsListening(true);
+      shouldRecognizeRef.current = true;
+
+      // Start speech recognition if supported
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.start();
+        } catch (e) {
+          console.log('Speech recognition already started or not supported');
+        }
+      }
 
     } catch (err) {
       console.error('Error accessing microphone:', err);
       setError('Unable to access microphone. Please check permissions.');
       setHasPermission(false);
     }
-  }, []);
+  }, [initializeSpeechRecognition]);
 
   // Visualization loop
   const startVisualization = useCallback(() => {
@@ -179,6 +256,13 @@ export default function SimpleMicrophone({ onRecordingComplete, className, disab
       stopRecording();
     }
 
+    // Stop speech recognition
+    shouldRecognizeRef.current = false;
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+
     // Stop visualization
     if (animationRef.current) {
       cancelAnimationFrame(animationRef.current);
@@ -199,6 +283,9 @@ export default function SimpleMicrophone({ onRecordingComplete, className, disab
     setIsListening(false);
     setHasPermission(false);
     setVisualData(new Array(32).fill(0));
+    setCurrentCaption('');
+    setFinalCaption('');
+    setCaptionError(null);
   }, [isRecording, stopRecording]);
 
   // Format recording time
@@ -287,6 +374,58 @@ export default function SimpleMicrophone({ onRecordingComplete, className, disab
             )}
           </div>
         </div>
+
+        {/* Live Captions */}
+        {isListening && (
+          <div className="bg-gradient-to-br from-muted/50 to-background rounded-xl p-4 border">
+            <div className="flex items-center gap-2 mb-3">
+              <Languages className="w-4 h-4 text-primary" />
+              <h4 className="text-sm font-medium">Live Captions</h4>
+              {!isCaptionSupported && (
+                <Badge variant="outline" className="text-xs">
+                  Not supported in this browser
+                </Badge>
+              )}
+            </div>
+            
+            {isCaptionSupported ? (
+              <div className="space-y-2">
+                {/* Caption error */}
+                {captionError && (
+                  <div className="p-2 bg-orange-50 dark:bg-orange-950 border border-orange-200 dark:border-orange-800 rounded text-xs text-orange-700 dark:text-orange-300">
+                    {captionError}
+                  </div>
+                )}
+                
+                {/* Final transcript */}
+                {finalCaption && (
+                  <p className="text-sm text-foreground leading-relaxed">
+                    {finalCaption}
+                  </p>
+                )}
+                
+                {/* Current interim transcript */}
+                {currentCaption && (
+                  <p className="text-sm text-muted-foreground italic leading-relaxed">
+                    {currentCaption}
+                    <span className="animate-pulse">|</span>
+                  </p>
+                )}
+                
+                {/* Placeholder when no speech */}
+                {!finalCaption && !currentCaption && !captionError && (
+                  <p className="text-sm text-muted-foreground">
+                    Start speaking to see live captions...
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Live captions require a browser with Web Speech API support (Chrome, Edge, Safari).
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Controls */}
         <div className="flex gap-3 justify-center">
