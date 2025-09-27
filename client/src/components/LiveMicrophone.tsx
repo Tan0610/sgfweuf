@@ -9,9 +9,10 @@ import { Mic, MicOff, Square, Download, Volume2, Radio, Waves } from "lucide-rea
 interface LiveMicrophoneProps {
   onRecordingComplete?: (audioBlob: Blob) => void;
   className?: string;
+  disabled?: boolean;
 }
 
-export default function LiveMicrophone({ onRecordingComplete, className }: LiveMicrophoneProps) {
+export default function LiveMicrophone({ onRecordingComplete, className, disabled = false }: LiveMicrophoneProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -333,7 +334,9 @@ export default function LiveMicrophone({ onRecordingComplete, className }: LiveM
               <div className="absolute inset-4 flex items-center justify-center">
                 <div className="text-center space-y-2">
                   <Waves className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
-                  <p className="text-sm text-muted-foreground">Start recording to see live waveform</p>
+                  <p className="text-sm text-muted-foreground">
+                    {disabled ? "Complete identity verification to record audio" : "Start recording to see live waveform"}
+                  </p>
                 </div>
               </div>
             )}
@@ -349,6 +352,7 @@ export default function LiveMicrophone({ onRecordingComplete, className }: LiveM
                   onClick={startListening}
                   variant="outline"
                   size="lg"
+                  disabled={disabled}
                   className="gap-3 hover-elevate border-2 border-blue-500/30 hover:border-blue-500/60 hover:bg-blue-500/10 transition-all duration-300"
                   data-testid="button-start-listening"
                 >
@@ -361,6 +365,7 @@ export default function LiveMicrophone({ onRecordingComplete, className }: LiveM
                 <Button
                   onClick={startRecording}
                   size="lg"
+                  disabled={disabled}
                   className="gap-3 hover-elevate bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-lg hover:shadow-red-500/25 transition-all duration-300"
                   data-testid="button-start-recording"
                 >

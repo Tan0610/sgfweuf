@@ -12,9 +12,10 @@ interface UploadedFile {
 
 interface AudioUploadZoneProps {
   className?: string;
+  onFileUploaded?: () => void;
 }
 
-export default function AudioUploadZone({ className }: AudioUploadZoneProps) {
+export default function AudioUploadZone({ className, onFileUploaded }: AudioUploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -61,6 +62,11 @@ export default function AudioUploadZone({ className }: AudioUploadZoneProps) {
         setUploadedFiles(prev => 
           prev.map(file => ({ ...file, encrypted: true }))
         );
+        
+        // Call the callback after files are processed
+        if (newFiles.length > 0) {
+          onFileUploaded?.();
+        }
       }, 2000);
     }, 1500);
   };

@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Upload, TrendingUp, DollarSign, Music } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Upload, TrendingUp, DollarSign, Music, Mic } from "lucide-react";
 import IdentityVerification from "./IdentityVerification";
 import LiveMicrophone from "./LiveMicrophone";
 import AudioUploadZone from "./AudioUploadZone";
@@ -13,9 +15,16 @@ interface SellerDashboardProps {
   className?: string;
 }
 
+type WorkflowStep = "idle" | "identity" | "recording" | "attributes" | "tokenizing";
+
 export default function SellerDashboard({ className }: SellerDashboardProps) {
   const [selectedAttributes, setSelectedAttributes] = useState<string[]>([]);
   const [isTokenizing, setIsTokenizing] = useState(false);
+  const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("idle");
+  const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
+  const [isVerified, setIsVerified] = useState(false);
+  const [hasRecordedAudio, setHasRecordedAudio] = useState(false);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
 
   // Mock dashboard stats
   const stats = [
@@ -41,6 +50,48 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
       color: "text-purple-600"
     }
   ];
+
+  const handleStartTokenizing = () => {
+    console.log("Start tokenizing clicked - showing verification modal");
+    setWorkflowStep("identity");
+    setIsVerificationModalOpen(true);
+  };
+
+  const handleVerificationComplete = () => {
+    console.log("Identity verification completed");
+    setIsVerified(true);
+    setIsVerificationModalOpen(false);
+    setWorkflowStep("recording");
+  };
+
+  const handleAudioRecorded = (audioBlob: Blob) => {
+    console.log('Audio recorded:', audioBlob.size + ' bytes');
+    setRecordedAudioBlob(audioBlob);
+    setHasRecordedAudio(true);
+    setWorkflowStep("attributes");
+  };
+
+  const handleAttributesSelected = () => {
+    console.log("Attributes selected, starting tokenization");
+    setWorkflowStep("tokenizing");
+    setIsTokenizing(true);
+  };
+
+  const handleFileUploaded = () => {
+    console.log("File uploaded, advancing to attributes step");
+    setHasRecordedAudio(true); // Treat uploaded file as having audio
+    setWorkflowStep("attributes");
+  };
+
+  const handleTokenizationComplete = () => {
+    console.log("Tokenization completed");
+    setIsTokenizing(false);
+    setWorkflowStep("idle");
+    setIsVerified(false);
+    setHasRecordedAudio(false);
+    setRecordedAudioBlob(null);
+    setSelectedAttributes([]);
+  };
 
   return (
     <div className={`space-y-8 ${className}`}>
@@ -93,39 +144,90 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
         </TabsList>
 
         <TabsContent value="upload" className="space-y-8 mt-8">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-6">
-              {/* Identity Verification */}
-              <IdentityVerification />
-              
-              {/* Live Microphone */}
-              <LiveMicrophone 
-                onRecordingComplete={(audioBlob) => {
-                  console.log('Audio recorded:', audioBlob.size + ' bytes');
-                  setIsTokenizing(true);
-                }}
-              />
-              
-              {/* Audio Upload */}
-              <AudioUploadZone />
-              
-              {/* Tokenization Progress */}
-              {isTokenizing && (
-                <TokenizationProgress 
-                  audioFileName="voice-sample.mp3"
-                  onComplete={() => setIsTokenizing(false)}
+          {workflowStep === "idle" && (
+            <div className="text-center space-y-8">
+              <div className="mx-auto max-w-2xl space-y-4">
+                <div className="w-24 h-24 mx-auto bg-gradient-to-br from-primary/20 to-chart-1/20 rounded-2xl flex items-center justify-center">
+                  <Mic className="w-12 h-12 text-primary" />
+                </div>
+                <h2 className="text-2xl font-semibold">Ready to Tokenize Your Audio?</h2>
+                <p className="text-muted-foreground">
+                  Transform your voice into valuable blockchain assets with our secure tokenization process
+                </p>
+                <Button 
+                  onClick={handleStartTokenizing}
+                  size="lg"
+                  className="gap-3 hover-elevate bg-gradient-to-r from-primary to-chart-1 hover:from-primary/90 hover:to-chart-1/90 shadow-lg hover:shadow-primary/25"
+                  data-testid="button-start-tokenizing"
+                >
+                  <Mic className="w-5 h-5" />
+                  Start Tokenizing
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {workflowStep !== "idle" && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-6">
+                {/* Audio Recording - Only show after verification */}
+                {(workflowStep === "recording" || workflowStep === "attributes" || workflowStep === "tokenizing") && (
+                  <LiveMicrophone 
+                    onRecordingComplete={handleAudioRecorded}
+                    disabled={!isVerified}
+                  />
+                )}
+                
+                {/* Audio Upload - Always available */}
+                <AudioUploadZone 
+                  onFileUploaded={isVerified ? handleFileUploaded : undefined}
                 />
-              )}
+                
+                {/* Tokenization Progress */}
+                {workflowStep === "tokenizing" && (
+                  <TokenizationProgress 
+                    audioFileName="voice-sample.mp3"
+                    onComplete={handleTokenizationComplete}
+                  />
+                )}
+              </div>
+              
+              <div className="space-y-6">
+                {/* Attribute Selection - Only show after recording */}
+                {(workflowStep === "attributes" || workflowStep === "tokenizing") && (
+                  <AttributeSelector 
+                    selectedAttributes={selectedAttributes}
+                    onAttributeChange={setSelectedAttributes}
+                    onAttributesConfirmed={handleAttributesSelected}
+                    disabled={!hasRecordedAudio}
+                  />
+                )}
+              </div>
             </div>
-            
-            <div className="space-y-6">
-              {/* Attribute Selection */}
-              <AttributeSelector 
-                selectedAttributes={selectedAttributes}
-                onAttributeChange={setSelectedAttributes}
-              />
-            </div>
-          </div>
+          )}
+
+          {/* Identity Verification Modal */}
+          <Dialog open={isVerificationModalOpen} onOpenChange={setIsVerificationModalOpen}>
+            <DialogContent className="sm:max-w-[500px]">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <div className="w-8 h-8 bg-primary/20 rounded-lg flex items-center justify-center">
+                    <Upload className="w-4 h-4 text-primary" />
+                  </div>
+                  Identity Verification Required
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Before you can tokenize audio, we need to verify your identity using Self Protocol for security and compliance.
+                </p>
+                <IdentityVerification 
+                  onVerificationComplete={handleVerificationComplete}
+                  compact={true}
+                />
+              </div>
+            </DialogContent>
+          </Dialog>
         </TabsContent>
 
         <TabsContent value="manage" className="mt-8">

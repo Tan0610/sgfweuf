@@ -8,9 +8,11 @@ type VerificationStatus = "unverified" | "pending" | "verified" | "failed";
 
 interface IdentityVerificationProps {
   className?: string;
+  onVerificationComplete?: () => void;
+  compact?: boolean;
 }
 
-export default function IdentityVerification({ className }: IdentityVerificationProps) {
+export default function IdentityVerification({ className, onVerificationComplete, compact = false }: IdentityVerificationProps) {
   const [status, setStatus] = useState<VerificationStatus>("unverified");
 
   const handleVerify = () => {
@@ -20,6 +22,10 @@ export default function IdentityVerification({ className }: IdentityVerification
     // Simulate verification process
     setTimeout(() => {
       setStatus("verified");
+      // Call the callback after verification is complete
+      setTimeout(() => {
+        onVerificationComplete?.();
+      }, 1000);
     }, 3000);
   };
 
@@ -62,6 +68,64 @@ export default function IdentityVerification({ className }: IdentityVerification
 
   const config = getStatusConfig();
   const Icon = config.icon;
+
+  if (compact) {
+    return (
+      <div className={`space-y-4 ${className}`}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className={`p-2 rounded-lg transition-all duration-300 ${
+              status === "verified" ? 'bg-green-500/20' : 
+              status === "pending" ? 'bg-yellow-500/20 animate-pulse' : 
+              'bg-primary/20'
+            }`}>
+              <Icon className={`w-5 h-5 ${config.color}`} />
+            </div>
+            <div>
+              <span className="font-medium" data-testid="text-verification-title">
+                Self Protocol Verification
+              </span>
+              <p className="text-xs text-muted-foreground">
+                Secure identity verification
+              </p>
+            </div>
+          </div>
+          <Badge variant={config.badgeVariant} data-testid="badge-verification-status">
+            {config.badge}
+          </Badge>
+        </div>
+        
+        <p className="text-sm text-muted-foreground" data-testid="text-verification-message">
+          {config.message}
+        </p>
+        
+        {status === "unverified" && (
+          <Button 
+            onClick={handleVerify}
+            size="lg"
+            className="w-full hover-elevate bg-gradient-to-r from-primary to-chart-1"
+            data-testid="button-start-verification"
+          >
+            Start Verification
+          </Button>
+        )}
+        
+        {status === "pending" && (
+          <div className="flex items-center justify-center gap-3 p-4 bg-yellow-500/10 rounded-lg border border-yellow-500/20">
+            <div className="w-5 h-5 border-2 border-yellow-600 border-t-transparent rounded-full animate-spin" />
+            <span className="text-sm font-medium">Verifying with Self Protocol...</span>
+          </div>
+        )}
+        
+        {status === "verified" && (
+          <div className="flex items-center justify-center gap-3 p-4 bg-green-500/10 rounded-lg border border-green-500/20">
+            <Icon className="w-5 h-5 text-green-600" />
+            <span className="text-sm font-medium text-green-600">Verification Complete!</span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <Card className={`hover-elevate ${className}`}>
