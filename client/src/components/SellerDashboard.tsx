@@ -187,36 +187,58 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
             </div>
           )}
 
-          {workflowStep !== "idle" && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2 space-y-6">
-                {/* Audio Recording - Only show after verification */}
-                {(workflowStep === "recording" || workflowStep === "attributes" || workflowStep === "tokenizing") && (
-                  <LiveMicrophone 
-                    onRecordingComplete={handleAudioRecorded}
-                    disabled={!isVerified}
-                  />
-                )}
-                
-                {/* Audio Upload - Always available */}
-                <AudioUploadZone 
-                  onFileUploaded={isVerified ? handleFileUploaded : undefined}
-                />
-                
-                {/* Tokenization Progress */}
-                {workflowStep === "tokenizing" && (
-                  <TokenizationProgress 
-                    audioFileName="voice-sample.mp3"
-                    onComplete={handleTokenizationComplete}
-                  />
-                )}
-              </div>
+          {/* Audio input section - Always visible */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div className="lg:col-span-2 space-y-6">
+              {/* Live Microphone - Always visible above upload section */}
+              <LiveMicrophone 
+                onRecordingComplete={handleAudioRecorded}
+                disabled={!isVerified}
+              />
               
-              <div className="space-y-6">
-                {/* Attributes are now handled on separate page */}
-              </div>
+              {/* Audio Upload - Always visible */}
+              <AudioUploadZone 
+                onFileUploaded={isVerified ? handleFileUploaded : () => {
+                  // If not verified, trigger verification process
+                  setWorkflowStep("identity");
+                  setIsVerificationModalOpen(true);
+                }}
+              />
+              
+              {/* Tokenization Progress */}
+              {workflowStep === "tokenizing" && (
+                <TokenizationProgress 
+                  audioFileName="voice-sample.mp3"
+                  onComplete={handleTokenizationComplete}
+                />
+              )}
             </div>
-          )}
+            
+            <div className="space-y-6">
+              {/* Show verification notice when not verified */}
+              {workflowStep === "idle" && (
+                <Card className="border-orange-200 bg-orange-50 dark:border-orange-900 dark:bg-orange-950">
+                  <CardContent className="p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-6 h-6 bg-orange-500/20 rounded-full flex items-center justify-center mt-0.5">
+                        <Lock className="w-3 h-3 text-orange-600" />
+                      </div>
+                      <div>
+                        <h4 className="font-medium text-orange-900 dark:text-orange-100 mb-1">
+                          Verification Required
+                        </h4>
+                        <p className="text-sm text-orange-700 dark:text-orange-300">
+                          Complete identity verification to start recording or uploading audio files.
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+              
+              {/* Attributes are now handled on separate page */}
+            </div>
+          </div>
 
           {/* Identity Verification Modal */}
           <Dialog open={isVerificationModalOpen} onOpenChange={setIsVerificationModalOpen}>
