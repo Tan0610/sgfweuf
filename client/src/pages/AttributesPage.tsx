@@ -12,7 +12,7 @@ interface Attribute {
 }
 
 // Pre-computed static arrays for better performance
-const AGE_OPTIONS = Array.from({ length: 63 }, (_, i) => `${i + 18}`); // Ages 18-80
+const AGE_OPTIONS = Array.from({ length: 101 }, (_, i) => `${i}`); // Ages 0-100
 const GENDER_OPTIONS = ["Male", "Female", "Non-Binary", "Prefer not to say"];
 const LANGUAGE_OPTIONS = ["English", "Spanish", "French", "German", "Italian", "Portuguese", "Mandarin", "Japanese", "Korean", "Hindi", "Arabic", "Russian"];
 const ACCENT_OPTIONS = ["American", "British", "Australian", "Canadian", "Irish", "Scottish", "South African", "Indian", "Other"];
