@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AppHeader from "@/components/AppHeader";
 import Home from "@/pages/Home";
+import AttributesPage from "@/pages/AttributesPage";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -19,6 +20,7 @@ function Router() {
       <AppHeader onHomeClick={handleHomeClick} />
       <Switch>
         <Route path="/" component={Home} />
+        <Route path="/attributes" component={AttributesPage} />
         <Route component={NotFound} />
       </Switch>
     </div>

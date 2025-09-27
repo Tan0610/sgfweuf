@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import HeroSection from "@/components/HeroSection";
 import PortalSwitcher, { PortalMode } from "@/components/PortalSwitcher";
 import SellerDashboard from "../components/SellerDashboard";
@@ -7,6 +8,19 @@ import AudioMarketplace from "@/components/AudioMarketplace";
 export default function Home() {
   const [portalMode, setPortalMode] = useState<PortalMode>("seller");
   const [showPortal, setShowPortal] = useState(false);
+  const [shouldStartTokenizing, setShouldStartTokenizing] = useState(false);
+
+  // Check for tokenize parameter in URL
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('tokenize') === 'true') {
+      console.log("Tokenize parameter detected - showing portal and starting tokenization");
+      setShowPortal(true);
+      setShouldStartTokenizing(true);
+      // Clean up URL
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
 
   const handleGetStarted = () => {
     console.log("Get started clicked - showing portal");
@@ -30,7 +44,7 @@ export default function Home() {
 
         {/* Portal Content */}
         {portalMode === "seller" ? (
-          <SellerDashboard />
+          <SellerDashboard shouldStartTokenizing={shouldStartTokenizing} />
         ) : (
           <AudioMarketplace />
         )}

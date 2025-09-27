@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -13,11 +13,12 @@ import TokenizationProgress from "./TokenizationProgress";
 
 interface SellerDashboardProps {
   className?: string;
+  shouldStartTokenizing?: boolean;
 }
 
 type WorkflowStep = "idle" | "identity" | "recording" | "attributes" | "tokenizing";
 
-export default function SellerDashboard({ className }: SellerDashboardProps) {
+export default function SellerDashboard({ className, shouldStartTokenizing = false }: SellerDashboardProps) {
   const [selectedAttributes, setSelectedAttributes] = useState<string[]>([]);
   const [isTokenizing, setIsTokenizing] = useState(false);
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("idle");
@@ -25,6 +26,16 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
   const [isVerified, setIsVerified] = useState(false);
   const [hasRecordedAudio, setHasRecordedAudio] = useState(false);
   const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
+
+  // Handle incoming tokenization request from attributes page
+  useEffect(() => {
+    if (shouldStartTokenizing) {
+      console.log("Starting tokenization from attributes page");
+      setWorkflowStep("tokenizing");
+      setIsTokenizing(true);
+      setHasRecordedAudio(true); // Assume we have audio if we're tokenizing
+    }
+  }, [shouldStartTokenizing]);
 
   // Mock dashboard stats
   const stats = [
@@ -65,10 +76,11 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
   };
 
   const handleAudioRecorded = (audioBlob: Blob) => {
-    console.log('Audio recorded:', audioBlob.size + ' bytes');
+    console.log("Audio recorded successfully, navigating to attributes page");
     setRecordedAudioBlob(audioBlob);
     setHasRecordedAudio(true);
-    setWorkflowStep("attributes");
+    // Navigate to attributes page instead of showing inline
+    window.location.href = "/attributes";
   };
 
   const handleAttributesSelected = () => {
@@ -78,9 +90,9 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
   };
 
   const handleFileUploaded = () => {
-    console.log("File uploaded, advancing to attributes step");
-    setHasRecordedAudio(true); // Treat uploaded file as having audio
-    setWorkflowStep("attributes");
+    console.log("File uploaded, navigating to attributes page");
+    // Navigate to attributes page instead of showing inline
+    window.location.href = "/attributes";
   };
 
   const handleTokenizationComplete = () => {
@@ -193,15 +205,7 @@ export default function SellerDashboard({ className }: SellerDashboardProps) {
               </div>
               
               <div className="space-y-6">
-                {/* Attribute Selection - Only show after recording */}
-                {(workflowStep === "attributes" || workflowStep === "tokenizing") && (
-                  <AttributeSelector 
-                    selectedAttributes={selectedAttributes}
-                    onAttributeChange={setSelectedAttributes}
-                    onAttributesConfirmed={handleAttributesSelected}
-                    disabled={!hasRecordedAudio}
-                  />
-                )}
+                {/* Attributes are now handled on separate page */}
               </div>
             </div>
           )}
