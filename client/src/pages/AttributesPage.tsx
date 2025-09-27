@@ -1,10 +1,11 @@
-import { useState, useMemo, memo } from "react";
+import { useState, useMemo, memo, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { X, ArrowRight, ArrowLeft } from "lucide-react";
+import { X, ArrowRight, ArrowLeft, Hash } from "lucide-react";
+import { formatHashForDisplay } from "@/lib/audioUtils";
 
 interface Attribute {
   category: string;
@@ -62,6 +63,15 @@ export default function AttributesPage() {
   const [, setLocation] = useLocation();
   const [selectedAttributes, setSelectedAttributes] = useState<string[]>([]);
   const [currentSelections, setCurrentSelections] = useState<Record<string, string>>({});
+  const [audioHash, setAudioHash] = useState<string | null>(null);
+
+  // Load audio hash from session storage
+  useEffect(() => {
+    const storedHash = sessionStorage.getItem('audioHash');
+    if (storedHash) {
+      setAudioHash(storedHash);
+    }
+  }, []);
 
   // Memoize the filtered attributes calculation for better performance
   const memoizedAttributeLookup = useMemo(() => {
@@ -133,6 +143,21 @@ export default function AttributesPage() {
             <CardTitle className="text-xl text-center" data-testid="text-attribute-title">
               Select Your Audio Characteristics
             </CardTitle>
+            {/* Audio Hash Display */}
+            {audioHash && (
+              <div className="bg-muted/30 p-3 rounded-lg mt-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Hash className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-medium">Audio Verification Hash</span>
+                </div>
+                <p className="text-xs font-mono text-muted-foreground break-all" data-testid="text-attributes-hash">
+                  {audioHash}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  This hash verifies the integrity of your uploaded audio
+                </p>
+              </div>
+            )}
           </CardHeader>
           
           <CardContent className="space-y-8">

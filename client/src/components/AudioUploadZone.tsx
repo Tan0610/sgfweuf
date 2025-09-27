@@ -2,12 +2,14 @@ import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileAudio, Lock, CheckCircle } from "lucide-react";
+import { Upload, FileAudio, Lock, CheckCircle, Hash } from "lucide-react";
+import { generateAudioHash, formatHashForDisplay } from "@/lib/audioUtils";
 
 interface UploadedFile {
   name: string;
   size: string;
   encrypted: boolean;
+  hash?: string;
 }
 
 interface AudioUploadZoneProps {
@@ -42,18 +44,24 @@ export default function AudioUploadZone({ className, onFileUploaded }: AudioUplo
     fileInputRef.current?.click();
   };
 
-  const handleFiles = (files: File[]) => {
+  const handleFiles = async (files: File[]) => {
     console.log("Files uploaded:", files.map(f => f.name));
     setIsUploading(true);
     
-    // Simulate upload and encryption process
-    setTimeout(() => {
-      const newFiles: UploadedFile[] = files.map(file => ({
+    // Generate hashes for all files
+    const newFiles: UploadedFile[] = [];
+    for (const file of files) {
+      const hash = await generateAudioHash(file);
+      newFiles.push({
         name: file.name,
         size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
-        encrypted: false
-      }));
-      
+        encrypted: false,
+        hash
+      });
+    }
+    
+    // Simulate upload process
+    setTimeout(() => {
       setUploadedFiles(prev => [...prev, ...newFiles]);
       setIsUploading(false);
       
@@ -222,6 +230,14 @@ export default function AudioUploadZone({ className, onFileUploaded }: AudioUplo
                             Ready for tokenization
                           </p>
                         </div>
+                        {file.hash && (
+                          <div className="flex items-center gap-2 mt-2 p-2 bg-muted/30 rounded-md">
+                            <Hash className="w-3 h-3 text-muted-foreground" />
+                            <p className="text-xs font-mono text-muted-foreground" data-testid={`text-hash-${index}`}>
+                              {formatHashForDisplay(file.hash)}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
                     

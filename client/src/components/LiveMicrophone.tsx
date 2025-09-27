@@ -4,11 +4,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
-import { Mic, MicOff, Square, Volume2, Radio, Languages, Globe } from "lucide-react";
+import { Mic, MicOff, Square, Volume2, Radio, Languages, Globe, Hash } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { generateAudioHash, formatHashForDisplay } from "@/lib/audioUtils";
 
 interface LiveMicrophoneProps {
-  onRecordingComplete?: (audioBlob: Blob) => void;
+  onRecordingComplete?: (audioBlob: Blob, hash?: string) => void;
   className?: string;
   disabled?: boolean;
 }
@@ -39,6 +40,7 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
   const [detectedLanguage, setDetectedLanguage] = useState<string>('en-US');
   const [audioVisualizationData, setAudioVisualizationData] = useState<AudioVisualizationData[]>([]);
   const [containerDimensions, setContainerDimensions] = useState({ width: 400, height: 200 });
+  const [recordedAudioHash, setRecordedAudioHash] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -352,10 +354,16 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
       }
     };
 
-    mediaRecorderRef.current.onstop = () => {
+    mediaRecorderRef.current.onstop = async () => {
       const audioBlob = new Blob(chunks, { type: 'audio/webm' });
       console.log('Audio recorded:', audioBlob.size, 'bytes');
-      onRecordingComplete?.(audioBlob);
+      
+      // Generate hash for recorded audio
+      const hash = await generateAudioHash(audioBlob);
+      setRecordedAudioHash(hash);
+      console.log('Audio hash generated:', formatHashForDisplay(hash));
+      
+      onRecordingComplete?.(audioBlob, hash);
     };
 
     mediaRecorderRef.current.start(1000);
@@ -607,6 +615,22 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
               </div>
             )}
           </div>
+          
+          {/* Audio Hash Display */}
+          {recordedAudioHash && !isRecording && (
+            <div className="bg-muted/30 p-3 rounded-lg">
+              <div className="flex items-center gap-2 mb-2">
+                <Hash className="w-4 h-4 text-primary" />
+                <span className="text-sm font-medium">Audio Verification Hash</span>
+              </div>
+              <p className="text-xs font-mono text-muted-foreground break-all" data-testid="text-recorded-hash">
+                {recordedAudioHash}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                This hash verifies the integrity of your recorded audio
+              </p>
+            </div>
+          )}
           
           {/* Recording Progress Bar */}
           {isRecording && (

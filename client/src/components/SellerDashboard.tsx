@@ -28,6 +28,7 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
   const [isVerified, setIsVerified] = useState(false);
   const [hasRecordedAudio, setHasRecordedAudio] = useState(false);
   const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
+  const [audioHash, setAudioHash] = useState<string | null>(null);
 
   // Handle incoming tokenization request from attributes page
   useEffect(() => {
@@ -77,10 +78,15 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
     setWorkflowStep("recording");
   };
 
-  const handleAudioRecorded = (audioBlob: Blob) => {
+  const handleAudioRecorded = (audioBlob: Blob, hash?: string) => {
     console.log("Audio recorded successfully, navigating to attributes page");
     setRecordedAudioBlob(audioBlob);
     setHasRecordedAudio(true);
+    if (hash) {
+      setAudioHash(hash);
+      // Store hash in sessionStorage for attributes page
+      sessionStorage.setItem('audioHash', hash);
+    }
     // Navigate to attributes page using wouter (fast client-side routing)
     setLocation("/attributes");
   };
@@ -129,7 +135,7 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm text-muted-foreground">{stat.title}</p>
-                    <p className="text-2xl font-bold" data-testid={`text-stat-${stat.title.toLowerCase().replace(' ', '-')}`}>
+                    <p className="text-2xl font-bold text-primary" data-testid={`text-stat-${stat.title.toLowerCase().replace(' ', '-')}`}>
                       {stat.value}
                     </p>
                     <p className="text-xs text-green-600">{stat.change}</p>
