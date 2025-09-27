@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo, memo } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,29 +11,68 @@ interface Attribute {
   options: string[];
 }
 
+// Pre-computed static arrays for better performance
+const AGE_OPTIONS = Array.from({ length: 63 }, (_, i) => `${i + 18}`); // Ages 18-80
+const GENDER_OPTIONS = ["Male", "Female", "Non-Binary", "Prefer not to say"];
+const LANGUAGE_OPTIONS = ["English", "Spanish", "French", "German", "Italian", "Portuguese", "Mandarin", "Japanese", "Korean", "Hindi", "Arabic", "Russian"];
+const ACCENT_OPTIONS = ["American", "British", "Australian", "Canadian", "Irish", "Scottish", "South African", "Indian", "Other"];
+
 const ATTRIBUTES: Attribute[] = [
-  {
-    category: "Age",
-    options: Array.from({ length: 63 }, (_, i) => `${i + 18}`) // Ages 18-80
-  },
-  {
-    category: "Gender",
-    options: ["Male", "Female", "Non-Binary", "Prefer not to say"]
-  },
-  {
-    category: "Language",
-    options: ["English", "Spanish", "French", "German", "Italian", "Portuguese", "Mandarin", "Japanese", "Korean", "Hindi", "Arabic", "Russian"]
-  },
-  {
-    category: "Accent",
-    options: ["American", "British", "Australian", "Canadian", "Irish", "Scottish", "South African", "Indian", "Other"]
-  }
+  { category: "Age", options: AGE_OPTIONS },
+  { category: "Gender", options: GENDER_OPTIONS },
+  { category: "Language", options: LANGUAGE_OPTIONS },
+  { category: "Accent", options: ACCENT_OPTIONS }
 ];
+
+// Memoized Select Item component for better performance
+const SelectItemMemo = memo(({ option }: { option: string }) => (
+  <SelectItem key={option} value={option}>
+    {option}
+  </SelectItem>
+));
+
+// Memoized Badge component for selected attributes
+const SelectedAttributeBadge = memo(({ 
+  attr, 
+  onRemove 
+}: { 
+  attr: string; 
+  onRemove: (attr: string) => void; 
+}) => (
+  <Badge 
+    key={attr} 
+    variant="default" 
+    className="gap-1 hover-elevate"
+    data-testid={`badge-selected-${attr.toLowerCase().replace(' ', '-')}`}
+  >
+    {attr}
+    <Button
+      variant="ghost"
+      size="sm"
+      className="w-4 h-4 p-0 hover:bg-transparent"
+      onClick={() => onRemove(attr)}
+      data-testid={`button-remove-${attr.toLowerCase().replace(' ', '-')}`}
+    >
+      <X className="w-3 h-3" />
+    </Button>
+  </Badge>
+));
 
 export default function AttributesPage() {
   const [, setLocation] = useLocation();
   const [selectedAttributes, setSelectedAttributes] = useState<string[]>([]);
   const [currentSelections, setCurrentSelections] = useState<Record<string, string>>({});
+
+  // Memoize the filtered attributes calculation for better performance
+  const memoizedAttributeLookup = useMemo(() => {
+    const lookup = new Map<string, string>();
+    ATTRIBUTES.forEach(cat => {
+      cat.options.forEach(option => {
+        lookup.set(option, cat.category);
+      });
+    });
+    return lookup;
+  }, []);
 
   const handleAttributeSelect = (category: string, value: string) => {
     console.log(`Selected ${category}: ${value}`);
@@ -51,10 +90,10 @@ export default function AttributesPage() {
 
   const removeAttribute = (attribute: string) => {
     console.log(`Remove attribute: ${attribute}`);
-    setSelectedAttributes(selectedAttributes.filter(attr => attr !== attribute));
+    setSelectedAttributes(prev => prev.filter(attr => attr !== attribute));
     
-    // Also remove from current selections
-    const category = ATTRIBUTES.find(cat => cat.options.includes(attribute))?.category;
+    // Also remove from current selections using the memoized lookup
+    const category = memoizedAttributeLookup.get(attribute);
     if (category) {
       setCurrentSelections(prev => {
         const updated = { ...prev };
@@ -103,23 +142,11 @@ export default function AttributesPage() {
                 <h4 className="text-sm font-medium mb-3">Selected Attributes ({selectedAttributes.length})</h4>
                 <div className="flex flex-wrap gap-2">
                   {selectedAttributes.map((attr) => (
-                    <Badge 
-                      key={attr} 
-                      variant="default" 
-                      className="gap-1 hover-elevate"
-                      data-testid={`badge-selected-${attr.toLowerCase().replace(' ', '-')}`}
-                    >
-                      {attr}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="w-4 h-4 p-0 hover:bg-transparent"
-                        onClick={() => removeAttribute(attr)}
-                        data-testid={`button-remove-${attr.toLowerCase().replace(' ', '-')}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </Button>
-                    </Badge>
+                    <SelectedAttributeBadge 
+                      key={attr}
+                      attr={attr}
+                      onRemove={removeAttribute}
+                    />
                   ))}
                 </div>
               </div>
@@ -139,9 +166,7 @@ export default function AttributesPage() {
                     </SelectTrigger>
                     <SelectContent>
                       {category.options.map((option) => (
-                        <SelectItem key={option} value={option}>
-                          {option}
-                        </SelectItem>
+                        <SelectItemMemo key={option} option={option} />
                       ))}
                     </SelectContent>
                   </Select>

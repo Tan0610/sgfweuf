@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Progress } from "@/components/ui/progress";
-import { Mic, MicOff, Square, Download, Volume2, Radio, Waves } from "lucide-react";
+import { Mic, MicOff, Square, Volume2, Radio, Languages, Globe } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface LiveMicrophoneProps {
   onRecordingComplete?: (audioBlob: Blob) => void;
@@ -12,13 +13,32 @@ interface LiveMicrophoneProps {
   disabled?: boolean;
 }
 
+interface CaptionSegment {
+  originalText: string;
+  translatedText: string;
+  timestamp: number;
+  confidence: number;
+  language: string;
+  isInterim: boolean;
+}
+
+interface AudioVisualizationData {
+  level: number;
+  frequency: number;
+  index: number;
+}
+
 export default function LiveMicrophone({ onRecordingComplete, className, disabled = false }: LiveMicrophoneProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
-  const [liveCaption, setLiveCaption] = useState("");
   const [recordingTime, setRecordingTime] = useState(0);
   const [hasPermission, setHasPermission] = useState(false);
+  const [currentCaption, setCurrentCaption] = useState<CaptionSegment | null>(null);
+  const [recentCaptions, setRecentCaptions] = useState<CaptionSegment[]>([]);
+  const [detectedLanguage, setDetectedLanguage] = useState<string>('en-US');
+  const [audioVisualizationData, setAudioVisualizationData] = useState<AudioVisualizationData[]>([]);
+  const [containerDimensions, setContainerDimensions] = useState({ width: 400, height: 200 });
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -27,88 +47,209 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
   const streamRef = useRef<MediaStream | null>(null);
   const animationRef = useRef<number>();
   const timerRef = useRef<NodeJS.Timeout>();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Initialize speech recognition
-  useEffect(() => {
-    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-      const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = true;
-      recognitionRef.current.interimResults = true;
-      recognitionRef.current.lang = 'en-US';
+  // Supported languages for multilingual recognition
+  const supportedLanguages = [
+    { code: 'hi-IN', name: 'Hindi', flag: '🇮🇳' },
+    { code: 'en-US', name: 'English (US)', flag: '🇺🇸' },
+    { code: 'en-GB', name: 'English (UK)', flag: '🇬🇧' },
+    { code: 'es-ES', name: 'Spanish', flag: '🇪🇸' },
+    { code: 'fr-FR', name: 'French', flag: '🇫🇷' },
+    { code: 'de-DE', name: 'German', flag: '🇩🇪' },
+    { code: 'it-IT', name: 'Italian', flag: '🇮🇹' },
+    { code: 'pt-BR', name: 'Portuguese', flag: '🇧🇷' },
+    { code: 'ja-JP', name: 'Japanese', flag: '🇯🇵' },
+    { code: 'ko-KR', name: 'Korean', flag: '🇰🇷' },
+    { code: 'zh-CN', name: 'Chinese', flag: '🇨🇳' },
+    { code: 'ar-SA', name: 'Arabic', flag: '🇸🇦' },
+    { code: 'ru-RU', name: 'Russian', flag: '🇷🇺' },
+  ];
 
-      recognitionRef.current.onresult = (event: any) => {
-        let finalTranscript = '';
-        let interimTranscript = '';
-
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            finalTranscript += transcript;
-          } else {
-            interimTranscript += transcript;
-          }
-        }
-
-        setLiveCaption(finalTranscript || interimTranscript);
-      };
-
-      recognitionRef.current.onerror = (event: any) => {
-        console.log('Speech recognition error:', event.error);
-      };
+  // Enhanced translation function (mock implementation)
+  const translateToEnglish = useCallback(async (text: string, detectedLang: string): Promise<string> => {
+    // In production, use Google Translate API or similar service
+    if (detectedLang === 'en-US' || detectedLang === 'en-GB') {
+      return text;
     }
-  }, []);
 
-  // Audio visualization
-  const visualizeAudio = () => {
-    if (!analyserRef.current || !canvasRef.current) return;
-
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const bufferLength = analyserRef.current.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-
-    const draw = () => {
-      if (!analyserRef.current) return;
-
-      analyserRef.current.getByteFrequencyData(dataArray);
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.1)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const barWidth = (canvas.width / bufferLength) * 2.5;
-      let barHeight;
-      let x = 0;
-
-      // Calculate average audio level
-      const average = dataArray.reduce((sum, value) => sum + value, 0) / dataArray.length;
-      setAudioLevel(average);
-
-      for (let i = 0; i < bufferLength; i++) {
-        barHeight = (dataArray[i] / 255) * canvas.height * 0.8;
-
-        // Create gradient
-        const gradient = ctx.createLinearGradient(0, canvas.height, 0, canvas.height - barHeight);
-        gradient.addColorStop(0, '#3b82f6'); // Blue
-        gradient.addColorStop(0.5, '#8b5cf6'); // Purple
-        gradient.addColorStop(1, '#06b6d4'); // Cyan
-
-        ctx.fillStyle = gradient;
-        ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
-
-        x += barWidth + 1;
-      }
-
-      if (isRecording || isListening) {
-        animationRef.current = requestAnimationFrame(draw);
+    // Mock translations for demo - in production, integrate with translation API
+    const translations: Record<string, Record<string, string>> = {
+      'hi-IN': {
+        'नमस्ते': 'Hello',
+        'कैसे हैं': 'How are you',
+        'मैं ठीक हूं': 'I am fine',
+        'धन्यवाद': 'Thank you',
+        'अलविदा': 'Goodbye'
+      },
+      'es-ES': {
+        'hola': 'hello',
+        'gracias': 'thank you',
+        'adiós': 'goodbye'
+      },
+      'fr-FR': {
+        'bonjour': 'hello',
+        'merci': 'thank you',
+        'au revoir': 'goodbye'
       }
     };
 
-    draw();
-  };
+    // Simple word-by-word translation for demo
+    if (translations[detectedLang]) {
+      let translatedText = text;
+      Object.entries(translations[detectedLang]).forEach(([original, translated]) => {
+        translatedText = translatedText.replace(new RegExp(original, 'gi'), translated);
+      });
+      return `[${detectedLang.split('-')[0].toUpperCase()}→EN] ${translatedText}`;
+    }
+
+    return `[${detectedLang.split('-')[0].toUpperCase()}→EN] ${text}`;
+  }, []);
+
+  // Initialize enhanced speech recognition with language cycling
+  const initializeSpeechRecognition = useCallback(() => {
+    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+      console.warn('Speech recognition not supported in this browser');
+      return null;
+    }
+
+    const SpeechRecognition = (window as any).webkitSpeechRecognition || (window as any).SpeechRecognition;
+    const recognition = new SpeechRecognition();
+
+    // Enhanced configuration for multilingual support
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 5;
+    recognition.lang = detectedLanguage;
+
+    recognition.onstart = () => {
+      console.log(`Speech recognition started with language: ${detectedLanguage}`);
+      setIsListening(true);
+    };
+
+    recognition.onresult = async (event: any) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result[0].transcript;
+        const confidence = result[0].confidence || 0.5;
+        const isInterim = !result.isFinal;
+
+        // Translate to English
+        const translatedText = await translateToEnglish(transcript, recognition.lang);
+
+        const captionSegment: CaptionSegment = {
+          originalText: transcript,
+          translatedText,
+          timestamp: Date.now(),
+          confidence,
+          language: recognition.lang,
+          isInterim
+        };
+
+        if (isInterim) {
+          setCurrentCaption(captionSegment);
+        } else {
+          setCurrentCaption(null);
+          setRecentCaptions(prev => [...prev.slice(-3), captionSegment]);
+        }
+      }
+    };
+
+    recognition.onerror = (event: any) => {
+      console.log('Speech recognition error:', event.error);
+      
+      // Try switching to next language on certain errors
+      if (event.error === 'no-speech' || event.error === 'language-not-supported') {
+        const currentIndex = supportedLanguages.findIndex(lang => lang.code === recognition.lang);
+        const nextIndex = (currentIndex + 1) % supportedLanguages.length;
+        const nextLang = supportedLanguages[nextIndex];
+        
+        setDetectedLanguage(nextLang.code);
+        console.log(`Switching to language: ${nextLang.name} (${nextLang.code})`);
+        
+        // Restart with new language
+        setTimeout(() => {
+          if (recognitionRef.current && (isRecording || isListening)) {
+            recognition.lang = nextLang.code;
+            try {
+              recognition.start();
+            } catch (e) {
+              console.log('Error restarting recognition with new language:', e);
+            }
+          }
+        }, 500);
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+      // Auto-restart if still recording or listening
+      if ((isRecording || isListening) && recognitionRef.current) {
+        setTimeout(() => {
+          try {
+            recognition.start();
+          } catch (error) {
+            console.log('Error restarting recognition:', error);
+          }
+        }, 100);
+      }
+    };
+
+    return recognition;
+  }, [detectedLanguage, isRecording, isListening, translateToEnglish]);
+
+  // Apple-style audio visualization with dynamic sizing
+  const updateAudioVisualization = useCallback(() => {
+    if (!analyserRef.current) return;
+
+    const analyser = analyserRef.current;
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    const animate = () => {
+      if (!isRecording && !isListening) return;
+
+      analyser.getByteFrequencyData(dataArray);
+
+      // Calculate average audio level
+      const average = dataArray.reduce((sum, value) => sum + value, 0) / bufferLength;
+      const normalizedLevel = average / 255;
+      setAudioLevel(average);
+
+      // Create Apple-style visualization bars (32 bars)
+      const barCount = 32;
+      const step = Math.floor(bufferLength / barCount);
+      const newVisualizationData: AudioVisualizationData[] = [];
+
+      for (let i = 0; i < barCount; i++) {
+        const start = i * step;
+        const end = start + step;
+        const slice = dataArray.slice(start, end);
+        const avg = slice.reduce((sum, val) => sum + val, 0) / slice.length;
+
+        newVisualizationData.push({
+          level: avg / 255,
+          frequency: i * (22050 / barCount),
+          index: i
+        });
+      }
+
+      setAudioVisualizationData(newVisualizationData);
+
+      // Dynamic container sizing based on audio level
+      const baseWidth = 400;
+      const baseHeight = 200;
+      const sizeMultiplier = 1 + (normalizedLevel * 0.4); // Up to 40% size increase
+
+      setContainerDimensions({
+        width: Math.min(baseWidth * sizeMultiplier, 600),
+        height: Math.min(baseHeight * sizeMultiplier, 280)
+      });
+
+      animationRef.current = requestAnimationFrame(animate);
+    };
+
+    animate();
+  }, [isRecording, isListening]);
 
   const requestMicrophonePermission = async () => {
     try {
@@ -116,18 +257,26 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
-          sampleRate: 44100
+          autoGainControl: true,
+          sampleRate: 44100,
+          channelCount: 1
         } 
       });
       
       streamRef.current = stream;
       setHasPermission(true);
 
-      // Setup audio context for visualization
-      audioContextRef.current = new AudioContext();
+      // Setup enhanced audio context for visualization
+      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
       const source = audioContextRef.current.createMediaStreamSource(stream);
       analyserRef.current = audioContextRef.current.createAnalyser();
-      analyserRef.current.fftSize = 256;
+      
+      // Enhanced analyzer settings for better visualization
+      analyserRef.current.fftSize = 1024;
+      analyserRef.current.smoothingTimeConstant = 0.8;
+      analyserRef.current.minDecibels = -90;
+      analyserRef.current.maxDecibels = -10;
+      
       source.connect(analyserRef.current);
 
       return stream;
@@ -144,14 +293,16 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
     if (!stream) return;
 
     setIsListening(true);
-    visualizeAudio();
+    updateAudioVisualization();
 
-    // Start speech recognition
-    if (recognitionRef.current) {
+    // Initialize and start speech recognition
+    const recognition = initializeSpeechRecognition();
+    if (recognition) {
+      recognitionRef.current = recognition;
       try {
-        recognitionRef.current.start();
+        recognition.start();
       } catch (error) {
-        console.log('Speech recognition already started');
+        console.log('Speech recognition already started or error:', error);
       }
     }
   };
@@ -159,7 +310,7 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
   const stopListening = () => {
     console.log('Stopping live audio listening');
     setIsListening(false);
-    setLiveCaption("");
+    setCurrentCaption(null);
 
     if (recognitionRef.current) {
       recognitionRef.current.stop();
@@ -182,7 +333,7 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
 
     setIsRecording(true);
     setRecordingTime(0);
-    visualizeAudio();
+    updateAudioVisualization();
 
     // Start timer
     timerRef.current = setInterval(() => {
@@ -190,7 +341,9 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
     }, 1000);
 
     // Setup media recorder
-    mediaRecorderRef.current = new MediaRecorder(stream);
+    mediaRecorderRef.current = new MediaRecorder(stream, {
+      mimeType: 'audio/webm;codecs=opus'
+    });
     const chunks: BlobPart[] = [];
 
     mediaRecorderRef.current.ondataavailable = (event) => {
@@ -200,18 +353,21 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
     };
 
     mediaRecorderRef.current.onstop = () => {
-      const audioBlob = new Blob(chunks, { type: 'audio/wav' });
+      const audioBlob = new Blob(chunks, { type: 'audio/webm' });
+      console.log('Audio recorded:', audioBlob.size, 'bytes');
       onRecordingComplete?.(audioBlob);
     };
 
-    mediaRecorderRef.current.start();
+    mediaRecorderRef.current.start(1000);
 
     // Start speech recognition for captions
-    if (recognitionRef.current) {
+    const recognition = initializeSpeechRecognition();
+    if (recognition) {
+      recognitionRef.current = recognition;
       try {
-        recognitionRef.current.start();
+        recognition.start();
       } catch (error) {
-        console.log('Speech recognition already started');
+        console.log('Speech recognition already started or error:', error);
       }
     }
   };
@@ -249,6 +405,10 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
     return 'bg-red-500';
   };
 
+  const getCurrentLanguageInfo = () => {
+    return supportedLanguages.find(lang => lang.code === detectedLanguage) || supportedLanguages[0];
+  };
+
   useEffect(() => {
     return () => {
       stopListening();
@@ -257,85 +417,120 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
   }, []);
 
   return (
-    <Card className={`hover-elevate overflow-hidden relative ${className}`}>
+    <Card 
+      className={cn(
+        "hover-elevate overflow-hidden relative transition-all duration-500 ease-out",
+        className
+      )}
+      style={{
+        width: `${containerDimensions.width}px`,
+        height: `${containerDimensions.height}px`,
+        minWidth: '400px',
+        minHeight: '200px'
+      }}
+    >
       {/* Animated background gradient */}
       <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-chart-1/5 to-chart-2/5 opacity-50" />
       <div className={`absolute inset-0 transition-opacity duration-500 ${(isRecording || isListening) ? 'opacity-100' : 'opacity-0'}`}>
         <div className="absolute inset-0 bg-gradient-to-r from-red-500/10 via-blue-500/10 to-purple-500/10 animate-pulse" />
       </div>
       
-      <CardHeader className="relative z-10">
+      <CardHeader className="relative z-10 pb-4">
         <CardTitle className="flex items-center justify-between" data-testid="text-microphone-title">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-lg transition-all duration-300 ${
+            <div className={cn(
+              "p-2 rounded-lg transition-all duration-300",
               isRecording ? 'bg-red-500/20 animate-pulse' : 
               isListening ? 'bg-blue-500/20 animate-pulse' : 
               'bg-primary/20'
-            }`}>
-              <Volume2 className={`w-5 h-5 transition-colors duration-300 ${
+            )}>
+              <Volume2 className={cn(
+                "w-5 h-5 transition-colors duration-300",
                 isRecording ? 'text-red-500' : 
                 isListening ? 'text-blue-500' : 
                 'text-primary'
-              }`} />
+              )} />
             </div>
             <div>
-              <h3 className="text-lg font-semibold">Live Microphone</h3>
+              <h3 className="text-lg font-semibold">AI Live Microphone</h3>
               <p className="text-sm text-muted-foreground">
-                Professional audio capture with AI-powered features
+                Multilingual capture with real-time translation
               </p>
             </div>
           </div>
           
           {(isRecording || isListening) && (
             <div className="flex items-center gap-2">
-              <div className={`w-3 h-3 rounded-full animate-pulse ${
-                isRecording ? 'bg-red-500' : 'bg-blue-500'
-              }`} />
-              <Badge variant="secondary" className="gap-1">
-                <Radio className="w-3 h-3" />
-                {isRecording ? 'Recording' : 'Live'}
+              <Badge variant="outline" className="gap-1 bg-background/50">
+                <Languages className="w-3 h-3" />
+                {getCurrentLanguageInfo().flag} {getCurrentLanguageInfo().name.split(' ')[0]}
               </Badge>
+              <div className={cn(
+                "w-3 h-3 rounded-full animate-pulse",
+                isRecording ? 'bg-red-500' : 'bg-blue-500'
+              )} />
             </div>
           )}
         </CardTitle>
       </CardHeader>
       
-      <CardContent className="space-y-6 relative z-10">
-        {/* Audio Visualization */}
+      <CardContent className="space-y-4 relative z-10 pb-6">
+        {/* Apple-style Audio Visualization */}
         <div className="relative group">
           <div className="absolute inset-0 bg-gradient-to-r from-chart-1/20 via-chart-2/20 to-primary/20 rounded-xl blur-sm opacity-50 group-hover:opacity-75 transition-opacity duration-300" />
           <div className="relative bg-gradient-to-br from-background/95 to-card/95 backdrop-blur-sm border-2 border-primary/20 rounded-xl p-4 shadow-lg">
-            <canvas
-              ref={canvasRef}
-              width={500}
-              height={140}
-              className="w-full h-32 rounded-lg"
-              data-testid="canvas-audio-visualization"
-            />
+            
+            {/* Apple-style bars visualization */}
+            <div className="flex items-end justify-center space-x-1 h-24 mb-4">
+              {audioVisualizationData.map((data, index) => {
+                const height = Math.max(4, data.level * 80); // Min 4px, max 80px
+                const opacity = 0.4 + (data.level * 0.6);
+                const delay = index * 50; // Staggered animation
+                
+                return (
+                  <div
+                    key={index}
+                    className={cn(
+                      "rounded-full transition-all duration-150 ease-out",
+                      isRecording || isListening 
+                        ? "bg-gradient-to-t from-primary/60 via-primary to-primary/80" 
+                        : "bg-muted/40"
+                    )}
+                    style={{
+                      width: '3px',
+                      height: `${height}px`,
+                      opacity: (isRecording || isListening) ? opacity : 0.3,
+                      transform: `scaleY(${(isRecording || isListening) ? 1 + (data.level * 0.3) : 0.4})`,
+                      animationDelay: `${delay}ms`
+                    }}
+                  />
+                );
+              })}
+            </div>
             
             {/* Audio Level Meter */}
             {(isRecording || isListening) && (
               <div className="absolute top-2 right-2 space-y-2">
                 <div className="flex items-center gap-2 bg-background/80 backdrop-blur-sm rounded-full px-3 py-1">
-                  <div className={`w-2 h-2 rounded-full animate-pulse ${getAudioLevelColor()}`} />
+                  <div className={cn("w-2 h-2 rounded-full animate-pulse", getAudioLevelColor())} />
                   <span className="text-xs font-mono">{Math.round(audioLevel)}dB</span>
                 </div>
                 <div className="w-20 h-2 bg-muted rounded-full overflow-hidden">
                   <div 
-                    className={`h-full transition-all duration-150 ${getAudioLevelColor()}`}
+                    className={cn("h-full transition-all duration-150", getAudioLevelColor())}
                     style={{ width: `${Math.min((audioLevel / 150) * 100, 100)}%` }}
                   />
                 </div>
               </div>
             )}
             
-            {/* Waveform Overlay */}
+            {/* Placeholder when not active */}
             {!(isRecording || isListening) && (
               <div className="absolute inset-4 flex items-center justify-center">
                 <div className="text-center space-y-2">
-                  <Waves className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
+                  <Globe className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
                   <p className="text-sm text-muted-foreground">
-                    {disabled ? "Complete identity verification to record audio" : "Start recording to see live waveform"}
+                    {disabled ? "Complete identity verification to record audio" : "Start recording to see Apple-style waveform"}
                   </p>
                 </div>
               </div>
@@ -428,51 +623,92 @@ export default function LiveMicrophone({ onRecordingComplete, className, disable
           )}
         </div>
 
-        {/* Enhanced Live Captions */}
+        {/* Enhanced Multilingual Live Captions */}
         {(isRecording || isListening) && (
           <>
-            <Separator className="my-6" />
-            <div className="space-y-4">
+            <Separator className="my-4" />
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="p-2 bg-primary/20 rounded-lg">
-                    <Volume2 className="w-4 h-4 text-primary" />
+                    <Languages className="w-4 h-4 text-primary" />
                   </div>
                   <div>
                     <h4 className="font-medium">AI Live Captions</h4>
-                    <p className="text-xs text-muted-foreground">Real-time speech recognition</p>
+                    <p className="text-xs text-muted-foreground">Multilingual → English translation</p>
                   </div>
                 </div>
                 <Badge 
-                  variant={liveCaption ? "default" : "outline"} 
-                  className={`transition-all duration-300 ${liveCaption ? 'animate-pulse' : ''}`}
+                  variant={currentCaption ? "default" : "outline"} 
+                  className={cn(
+                    "transition-all duration-300 gap-1",
+                    currentCaption && 'animate-pulse'
+                  )}
                 >
-                  {liveCaption ? 'Active' : 'Listening...'}
+                  <Globe className="w-3 h-3" />
+                  {currentCaption ? 'Translating...' : 'Listening...'}
                 </Badge>
               </div>
               
-              <div className="relative group">
-                <div className="absolute inset-0 bg-gradient-to-r from-primary/10 via-chart-1/10 to-chart-2/10 rounded-lg blur-sm opacity-50" />
-                <div 
-                  className="relative min-h-[80px] p-4 bg-gradient-to-br from-background/95 to-card/95 backdrop-blur-sm border border-primary/20 rounded-lg text-sm transition-all duration-300 group-hover:shadow-lg"
-                  data-testid="text-live-caption"
-                >
-                  {liveCaption ? (
-                    <span className="text-foreground leading-relaxed">{liveCaption}</span>
-                  ) : (
-                    <div className="flex items-center justify-center h-16">
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <div className="flex gap-1">
-                          <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                          <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                          <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+              {/* Current interim caption */}
+              {currentCaption && (
+                <div className="relative group">
+                  <div className="absolute inset-0 bg-gradient-to-r from-primary/10 via-chart-1/10 to-chart-2/10 rounded-lg blur-sm opacity-50" />
+                  <div className="relative p-3 bg-gradient-to-br from-background/95 to-card/95 backdrop-blur-sm border border-primary/20 rounded-lg">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <Badge variant="outline" className="text-xs">
+                        {getCurrentLanguageInfo().flag} {getCurrentLanguageInfo().name}
+                      </Badge>
+                      <Badge variant="secondary" className="text-xs">Live</Badge>
+                    </div>
+                    <p className="text-sm text-foreground leading-relaxed" data-testid="text-live-caption">
+                      {currentCaption.translatedText}
+                      <span className="inline-block w-2 h-4 bg-primary/60 ml-1 animate-pulse" />
+                    </p>
+                  </div>
+                </div>
+              )}
+              
+              {/* Recent final captions */}
+              {recentCaptions.length > 0 && (
+                <div className="space-y-2 max-h-24 overflow-y-auto">
+                  {recentCaptions.slice(-2).map((caption, index) => (
+                    <div key={`${caption.timestamp}-${index}`} className="relative group">
+                      <div className="p-2 bg-muted/50 rounded border text-sm">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs text-muted-foreground">
+                            {supportedLanguages.find(l => l.code === caption.language)?.flag || '🌐'}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(caption.timestamp).toLocaleTimeString([], { 
+                              hour: '2-digit', 
+                              minute: '2-digit',
+                              second: '2-digit'
+                            })}
+                          </span>
                         </div>
-                        <span className="italic">Speak to see live captions...</span>
+                        <p className="text-muted-foreground leading-relaxed">
+                          {caption.translatedText}
+                        </p>
                       </div>
                     </div>
-                  )}
+                  ))}
                 </div>
-              </div>
+              )}
+              
+              {/* Listening placeholder */}
+              {!currentCaption && recentCaptions.length === 0 && (
+                <div className="flex items-center justify-center h-16 border border-dashed border-muted rounded-lg">
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <div className="flex gap-1">
+                      <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                      <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                      <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                    </div>
+                    <span className="italic text-sm">Speak in any language to see live captions...</span>
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}

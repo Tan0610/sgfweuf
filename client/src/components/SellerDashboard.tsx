@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,7 @@ interface SellerDashboardProps {
 type WorkflowStep = "idle" | "identity" | "recording" | "attributes" | "tokenizing";
 
 export default function SellerDashboard({ className, shouldStartTokenizing = false }: SellerDashboardProps) {
+  const [, setLocation] = useLocation();
   const [selectedAttributes, setSelectedAttributes] = useState<string[]>([]);
   const [isTokenizing, setIsTokenizing] = useState(false);
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>("idle");
@@ -79,8 +81,8 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
     console.log("Audio recorded successfully, navigating to attributes page");
     setRecordedAudioBlob(audioBlob);
     setHasRecordedAudio(true);
-    // Navigate to attributes page instead of showing inline
-    window.location.href = "/attributes";
+    // Navigate to attributes page using wouter (fast client-side routing)
+    setLocation("/attributes");
   };
 
   const handleAttributesSelected = () => {
@@ -91,8 +93,8 @@ export default function SellerDashboard({ className, shouldStartTokenizing = fal
 
   const handleFileUploaded = () => {
     console.log("File uploaded, navigating to attributes page");
-    // Navigate to attributes page instead of showing inline
-    window.location.href = "/attributes";
+    // Navigate to attributes page using wouter (fast client-side routing)
+    setLocation("/attributes");
   };
 
   const handleTokenizationComplete = () => {
