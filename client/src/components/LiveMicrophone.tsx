@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Mic, MicOff, Square, Download, Volume2 } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { Mic, MicOff, Square, Download, Volume2, Radio, Waves } from "lucide-react";
 
 interface LiveMicrophoneProps {
   onRecordingComplete?: (audioBlob: Blob) => void;
@@ -255,114 +256,217 @@ export default function LiveMicrophone({ onRecordingComplete, className }: LiveM
   }, []);
 
   return (
-    <Card className={`hover-elevate ${className}`}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2" data-testid="text-microphone-title">
-          <Volume2 className="w-5 h-5 text-primary" />
-          Live Microphone
+    <Card className={`hover-elevate overflow-hidden relative ${className}`}>
+      {/* Animated background gradient */}
+      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-chart-1/5 to-chart-2/5 opacity-50" />
+      <div className={`absolute inset-0 transition-opacity duration-500 ${(isRecording || isListening) ? 'opacity-100' : 'opacity-0'}`}>
+        <div className="absolute inset-0 bg-gradient-to-r from-red-500/10 via-blue-500/10 to-purple-500/10 animate-pulse" />
+      </div>
+      
+      <CardHeader className="relative z-10">
+        <CardTitle className="flex items-center justify-between" data-testid="text-microphone-title">
+          <div className="flex items-center gap-3">
+            <div className={`p-2 rounded-lg transition-all duration-300 ${
+              isRecording ? 'bg-red-500/20 animate-pulse' : 
+              isListening ? 'bg-blue-500/20 animate-pulse' : 
+              'bg-primary/20'
+            }`}>
+              <Volume2 className={`w-5 h-5 transition-colors duration-300 ${
+                isRecording ? 'text-red-500' : 
+                isListening ? 'text-blue-500' : 
+                'text-primary'
+              }`} />
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold">Live Microphone</h3>
+              <p className="text-sm text-muted-foreground">
+                Professional audio capture with AI-powered features
+              </p>
+            </div>
+          </div>
+          
+          {(isRecording || isListening) && (
+            <div className="flex items-center gap-2">
+              <div className={`w-3 h-3 rounded-full animate-pulse ${
+                isRecording ? 'bg-red-500' : 'bg-blue-500'
+              }`} />
+              <Badge variant="secondary" className="gap-1">
+                <Radio className="w-3 h-3" />
+                {isRecording ? 'Recording' : 'Live'}
+              </Badge>
+            </div>
+          )}
         </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          Record audio with live visualization and captions
-        </p>
       </CardHeader>
       
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-6 relative z-10">
         {/* Audio Visualization */}
-        <div className="relative">
-          <canvas
-            ref={canvasRef}
-            width={400}
-            height={120}
-            className="w-full h-24 bg-card border rounded-lg"
-            data-testid="canvas-audio-visualization"
-          />
+        <div className="relative group">
+          <div className="absolute inset-0 bg-gradient-to-r from-chart-1/20 via-chart-2/20 to-primary/20 rounded-xl blur-sm opacity-50 group-hover:opacity-75 transition-opacity duration-300" />
+          <div className="relative bg-gradient-to-br from-background/95 to-card/95 backdrop-blur-sm border-2 border-primary/20 rounded-xl p-4 shadow-lg">
+            <canvas
+              ref={canvasRef}
+              width={500}
+              height={140}
+              className="w-full h-32 rounded-lg"
+              data-testid="canvas-audio-visualization"
+            />
+            
+            {/* Audio Level Meter */}
+            {(isRecording || isListening) && (
+              <div className="absolute top-2 right-2 space-y-2">
+                <div className="flex items-center gap-2 bg-background/80 backdrop-blur-sm rounded-full px-3 py-1">
+                  <div className={`w-2 h-2 rounded-full animate-pulse ${getAudioLevelColor()}`} />
+                  <span className="text-xs font-mono">{Math.round(audioLevel)}dB</span>
+                </div>
+                <div className="w-20 h-2 bg-muted rounded-full overflow-hidden">
+                  <div 
+                    className={`h-full transition-all duration-150 ${getAudioLevelColor()}`}
+                    style={{ width: `${Math.min((audioLevel / 150) * 100, 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            
+            {/* Waveform Overlay */}
+            {!(isRecording || isListening) && (
+              <div className="absolute inset-4 flex items-center justify-center">
+                <div className="text-center space-y-2">
+                  <Waves className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
+                  <p className="text-sm text-muted-foreground">Start recording to see live waveform</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Enhanced Controls */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {!isListening && !isRecording && (
+              <>
+                <Button
+                  onClick={startListening}
+                  variant="outline"
+                  size="lg"
+                  className="gap-3 hover-elevate border-2 border-blue-500/30 hover:border-blue-500/60 hover:bg-blue-500/10 transition-all duration-300"
+                  data-testid="button-start-listening"
+                >
+                  <div className="relative">
+                    <Mic className="w-5 h-5" />
+                    <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full animate-ping" />
+                  </div>
+                  Live Listen
+                </Button>
+                <Button
+                  onClick={startRecording}
+                  size="lg"
+                  className="gap-3 hover-elevate bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-lg hover:shadow-red-500/25 transition-all duration-300"
+                  data-testid="button-start-recording"
+                >
+                  <div className="relative">
+                    <Mic className="w-5 h-5" />
+                    <div className="absolute -top-1 -right-1 w-2 h-2 bg-white rounded-full animate-pulse" />
+                  </div>
+                  Start Recording
+                </Button>
+              </>
+            )}
+
+            {isListening && !isRecording && (
+              <Button
+                onClick={stopListening}
+                variant="outline"
+                size="lg"
+                className="gap-3 hover-elevate border-2 border-blue-500/50 bg-blue-500/10 hover:bg-blue-500/20 transition-all duration-300"
+                data-testid="button-stop-listening"
+              >
+                <MicOff className="w-5 h-5" />
+                Stop Listening
+              </Button>
+            )}
+
+            {isRecording && (
+              <div className="flex items-center gap-4">
+                <Button
+                  onClick={stopRecording}
+                  variant="destructive"
+                  size="lg"
+                  className="gap-3 hover-elevate bg-gradient-to-r from-red-600 to-red-700 shadow-lg animate-pulse"
+                  data-testid="button-stop-recording"
+                >
+                  <Square className="w-5 h-5" />
+                  Stop Recording
+                </Button>
+                <div className="flex items-center gap-3 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-2">
+                  <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse" />
+                  <span className="font-mono text-lg font-semibold text-red-600" data-testid="badge-recording-time">
+                    {formatTime(recordingTime)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
           
-          {/* Audio Level Indicator */}
-          {(isRecording || isListening) && (
-            <div className="absolute top-2 right-2 flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full animate-pulse ${getAudioLevelColor()}`} />
-              <Badge variant="secondary" className="text-xs">
-                {Math.round(audioLevel)}dB
-              </Badge>
+          {/* Recording Progress Bar */}
+          {isRecording && (
+            <div className="space-y-2">
+              <div className="flex justify-between text-sm text-muted-foreground">
+                <span>Recording in progress...</span>
+                <span>{formatTime(recordingTime)} / 5:00</span>
+              </div>
+              <Progress 
+                value={(recordingTime / 300) * 100} 
+                className="h-2 bg-red-100 dark:bg-red-900/20"
+              />
             </div>
           )}
         </div>
 
-        {/* Controls */}
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          {!isListening && !isRecording && (
-            <>
-              <Button
-                onClick={startListening}
-                variant="outline"
-                className="gap-2 hover-elevate"
-                data-testid="button-start-listening"
-              >
-                <Mic className="w-4 h-4" />
-                Live Listen
-              </Button>
-              <Button
-                onClick={startRecording}
-                className="gap-2 hover-elevate bg-red-600 hover:bg-red-700"
-                data-testid="button-start-recording"
-              >
-                <Mic className="w-4 h-4" />
-                Start Recording
-              </Button>
-            </>
-          )}
-
-          {isListening && !isRecording && (
-            <Button
-              onClick={stopListening}
-              variant="outline"
-              className="gap-2 hover-elevate"
-              data-testid="button-stop-listening"
-            >
-              <MicOff className="w-4 h-4" />
-              Stop Listening
-            </Button>
-          )}
-
-          {isRecording && (
-            <>
-              <Button
-                onClick={stopRecording}
-                variant="destructive"
-                className="gap-2 hover-elevate"
-                data-testid="button-stop-recording"
-              >
-                <Square className="w-4 h-4" />
-                Stop Recording
-              </Button>
-              <Badge variant="secondary" className="gap-1" data-testid="badge-recording-time">
-                <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-                {formatTime(recordingTime)}
-              </Badge>
-            </>
-          )}
-        </div>
-
-        {/* Live Captions */}
+        {/* Enhanced Live Captions */}
         {(isRecording || isListening) && (
           <>
-            <Separator />
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-medium">Live Captions</h4>
-                <Badge variant="outline" className="text-xs">
+            <Separator className="my-6" />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 bg-primary/20 rounded-lg">
+                    <Volume2 className="w-4 h-4 text-primary" />
+                  </div>
+                  <div>
+                    <h4 className="font-medium">AI Live Captions</h4>
+                    <p className="text-xs text-muted-foreground">Real-time speech recognition</p>
+                  </div>
+                </div>
+                <Badge 
+                  variant={liveCaption ? "default" : "outline"} 
+                  className={`transition-all duration-300 ${liveCaption ? 'animate-pulse' : ''}`}
+                >
                   {liveCaption ? 'Active' : 'Listening...'}
                 </Badge>
               </div>
-              <div 
-                className="min-h-[60px] p-3 bg-muted rounded-lg text-sm"
-                data-testid="text-live-caption"
-              >
-                {liveCaption || (
-                  <span className="text-muted-foreground italic">
-                    {isRecording || isListening ? 'Speak to see live captions...' : 'Start recording to see captions'}
-                  </span>
-                )}
+              
+              <div className="relative group">
+                <div className="absolute inset-0 bg-gradient-to-r from-primary/10 via-chart-1/10 to-chart-2/10 rounded-lg blur-sm opacity-50" />
+                <div 
+                  className="relative min-h-[80px] p-4 bg-gradient-to-br from-background/95 to-card/95 backdrop-blur-sm border border-primary/20 rounded-lg text-sm transition-all duration-300 group-hover:shadow-lg"
+                  data-testid="text-live-caption"
+                >
+                  {liveCaption ? (
+                    <span className="text-foreground leading-relaxed">{liveCaption}</span>
+                  ) : (
+                    <div className="flex items-center justify-center h-16">
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <div className="flex gap-1">
+                          <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <div className="w-2 h-2 bg-current rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                        </div>
+                        <span className="italic">Speak to see live captions...</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </>

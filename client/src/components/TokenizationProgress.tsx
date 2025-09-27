@@ -54,27 +54,32 @@ export default function TokenizationProgress({
   ]);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setSteps(prevSteps => {
-        const newSteps = [...prevSteps];
-        const processingIndex = newSteps.findIndex(step => step.status === "processing");
-        
-        if (processingIndex !== -1) {
-          newSteps[processingIndex].status = "completed";
+    let interval: NodeJS.Timeout;
+    
+    const startProgress = () => {
+      interval = setInterval(() => {
+        setSteps(prevSteps => {
+          const newSteps = [...prevSteps];
+          const processingIndex = newSteps.findIndex(step => step.status === "processing");
           
-          if (processingIndex + 1 < newSteps.length) {
-            newSteps[processingIndex + 1].status = "processing";
-            setCurrentStep(processingIndex + 1);
-          } else {
-            // All steps completed
-            onComplete?.();
+          if (processingIndex !== -1) {
+            newSteps[processingIndex].status = "completed";
+            
+            if (processingIndex + 1 < newSteps.length) {
+              newSteps[processingIndex + 1].status = "processing";
+              setCurrentStep(processingIndex + 1);
+            } else {
+              // All steps completed - call onComplete after state update
+              setTimeout(() => onComplete?.(), 100);
+            }
           }
-        }
-        
-        return newSteps;
-      });
-    }, 3000);
+          
+          return newSteps;
+        });
+      }, 3000);
+    };
 
+    startProgress();
     return () => clearInterval(interval);
   }, [onComplete]);
 
