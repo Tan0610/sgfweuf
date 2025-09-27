@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Upload, TrendingUp, DollarSign, Music, Mic } from "lucide-react";
+import { Upload, TrendingUp, DollarSign, Music, Mic, Lock } from "lucide-react";
 import IdentityVerification from "./IdentityVerification";
 import LiveMicrophone from "./LiveMicrophone";
 import AudioUploadZone from "./AudioUploadZone";
